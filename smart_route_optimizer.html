@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Route Optimizer — Dijkstra's Algorithm</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --surface: #111827;
+    --surface2: #1a2235;
+    --border: #1f2d45;
+    --accent: #00d4ff;
+    --accent2: #7c3aed;
+    --accent3: #10b981;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --node-r: 22;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; min-height: 100vh; overflow-x: hidden; }
+
+  /* Grid bg */
+  body::before {
+    content: ''; position: fixed; inset: 0; z-index: 0;
+    background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px; opacity: 0.3;
+  }
+
+  .app { position: relative; z-index: 1; display: grid; grid-template-rows: auto 1fr; min-height: 100vh; }
+
+  /* Header */
+  header {
+    padding: 1rem 2rem; border-bottom: 1px solid var(--border);
+    background: rgba(10,14,26,0.9); backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo-icon { width: 36px; height: 36px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .logo-icon svg { width: 20px; height: 20px; }
+  .logo h1 { font-family: 'Space Mono', monospace; font-size: 1.1rem; color: var(--text); letter-spacing: -0.02em; }
+  .logo span { font-size: 0.7rem; color: var(--muted); display: block; margin-top: 1px; }
+  .header-badge { font-family: 'Space Mono', monospace; font-size: 0.7rem; color: var(--accent); border: 1px solid var(--accent); padding: 4px 10px; border-radius: 20px; opacity: 0.8; }
+
+  /* Main layout */
+  .main { display: grid; grid-template-columns: 320px 1fr 300px; gap: 0; height: calc(100vh - 65px); }
+
+  /* Panels */
+  .panel { border-right: 1px solid var(--border); overflow-y: auto; background: rgba(17,24,39,0.6); backdrop-filter: blur(4px); }
+  .panel:last-child { border-right: none; border-left: 1px solid var(--border); }
+  .panel-header { padding: 1rem 1.25rem 0.75rem; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: rgba(17,24,39,0.95); z-index: 10; }
+  .panel-title { font-family: 'Space Mono', monospace; font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 2px; }
+  .panel-subtitle { font-size: 0.9rem; font-weight: 500; color: var(--text); }
+  .panel-body { padding: 1.25rem; }
+
+  /* Graph canvas area */
+  .canvas-area { position: relative; background: var(--bg); display: flex; flex-direction: column; }
+  .canvas-wrap { flex: 1; position: relative; overflow: hidden; }
+  svg#graph { width: 100%; height: 100%; cursor: default; }
+
+  /* Controls bar */
+  .controls-bar { padding: 0.75rem 1.25rem; border-top: 1px solid var(--border); background: rgba(17,24,39,0.95); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn { font-family: 'Space Mono', monospace; font-size: 0.7rem; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; transition: all 0.15s; letter-spacing: 0.03em; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 700; }
+  .btn.danger { border-color: var(--danger); color: var(--danger); }
+  .btn.danger:hover { background: var(--danger); color: white; }
+  .btn.success { border-color: var(--accent3); color: var(--accent3); }
+  .btn.success:hover { background: var(--accent3); color: white; }
+  .sep { width: 1px; height: 24px; background: var(--border); }
+  .mode-label { font-size: 0.75rem; color: var(--muted); }
+
+  /* Form elements */
+  .form-group { margin-bottom: 1rem; }
+  .form-group label { display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 5px; font-family: 'Space Mono', monospace; letter-spacing: 0.05em; }
+  .form-group select, .form-group input { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 0.85rem; }
+  .form-group select:focus, .form-group input:focus { outline: none; border-color: var(--accent); }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* Node list */
+  .node-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; cursor: pointer; transition: background 0.1s; font-size: 0.85rem; }
+  .node-item:hover { background: var(--surface2); }
+  .node-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .node-name { flex: 1; }
+  .node-del { font-size: 0.7rem; color: var(--muted); cursor: pointer; padding: 2px 6px; border-radius: 4px; opacity: 0; }
+  .node-item:hover .node-del { opacity: 1; }
+  .node-del:hover { color: var(--danger); background: rgba(239,68,68,0.1); }
+
+  /* Edge list */
+  .edge-item { display: flex; align-items: center; justify-content: space-between; padding: 5px 8px; border-radius: 6px; font-size: 0.8rem; color: var(--muted); border: 1px solid transparent; transition: all 0.1s; }
+  .edge-item:hover { background: var(--surface2); border-color: var(--border); }
+  .edge-weight { font-family: 'Space Mono', monospace; font-size: 0.75rem; color: var(--accent); }
+  .edge-del { cursor: pointer; padding: 2px 6px; border-radius: 4px; opacity: 0; color: var(--danger); }
+  .edge-item:hover .edge-del { opacity: 1; }
+
+  /* Result panel */
+  .result-box { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  .result-box.highlight { border-color: var(--accent3); }
+  .result-label { font-size: 0.7rem; color: var(--muted); font-family: 'Space Mono', monospace; letter-spacing: 0.06em; margin-bottom: 4px; }
+  .result-value { font-size: 1.5rem; font-family: 'Space Mono', monospace; color: var(--accent); font-weight: 700; }
+  .result-sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+
+  .path-steps { margin-top: 0.75rem; }
+  .path-step { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); font-size: 0.82rem; }
+  .path-step:last-child { border-bottom: none; }
+  .step-node { background: var(--surface2); border: 1px solid var(--border); border-radius: 4px; padding: 2px 8px; font-family: 'Space Mono', monospace; font-size: 0.75rem; }
+  .step-node.start { border-color: var(--accent3); color: var(--accent3); }
+  .step-node.end { border-color: var(--accent); color: var(--accent); }
+  .step-arrow { color: var(--muted); font-size: 0.7rem; }
+  .step-cost { margin-left: auto; color: var(--warn); font-family: 'Space Mono', monospace; font-size: 0.75rem; }
+
+  /* Distance table */
+  .dist-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+  .dist-table th { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); font-family: 'Space Mono', monospace; font-size: 0.65rem; color: var(--muted); letter-spacing: 0.06em; }
+  .dist-table td { padding: 5px 8px; border-bottom: 1px solid rgba(31,45,69,0.5); }
+  .dist-table tr.on-path td { color: var(--accent3); background: rgba(16,185,129,0.05); }
+  .dist-table tr.on-path td:first-child { font-weight: 600; }
+
+  /* Algo steps */
+  .algo-step { padding: 6px 10px; border-radius: 6px; border-left: 2px solid var(--border); margin-bottom: 4px; font-size: 0.78rem; color: var(--muted); line-height: 1.4; }
+  .algo-step.active { border-color: var(--accent); color: var(--text); background: rgba(0,212,255,0.05); }
+  .algo-step.done { border-color: var(--accent3); color: var(--accent3); }
+  .algo-step code { font-family: 'Space Mono', monospace; font-size: 0.7rem; color: var(--accent2); }
+
+  /* Toast */
+  .toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 20px; font-size: 0.82rem; z-index: 999; opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap; }
+  .toast.show { opacity: 1; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 4px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* SVG elements */
+  .graph-edge { stroke: #1f3a55; stroke-width: 2; }
+  .graph-edge.on-path { stroke: var(--accent3); stroke-width: 3; }
+  .graph-edge.visited { stroke: #7c3aed; stroke-width: 2; opacity: 0.6; }
+  .edge-label { font-family: 'Space Mono', monospace; font-size: 11px; fill: var(--muted); }
+  .edge-label.on-path { fill: var(--accent3); }
+  .node-circle { fill: var(--surface2); stroke: #1f3a55; stroke-width: 2; cursor: pointer; transition: all 0.2s; }
+  .node-circle:hover { stroke: var(--accent); }
+  .node-circle.source { fill: rgba(16,185,129,0.15); stroke: var(--accent3); stroke-width: 2.5; }
+  .node-circle.target { fill: rgba(0,212,255,0.12); stroke: var(--accent); stroke-width: 2.5; }
+  .node-circle.on-path { fill: rgba(16,185,129,0.2); stroke: var(--accent3); stroke-width: 3; }
+  .node-circle.visited { fill: rgba(124,58,237,0.15); stroke: #7c3aed; stroke-width: 2; }
+  .node-label { font-family: 'Space Mono', monospace; font-size: 11px; fill: var(--text); text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+  .node-dist { font-family: 'Space Mono', monospace; font-size: 9px; fill: var(--accent); text-anchor: middle; pointer-events: none; }
+
+  /* Animation */
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .processing { animation: pulse 1s infinite; }
+
+  .empty-state { text-align: center; padding: 2rem 1rem; color: var(--muted); font-size: 0.82rem; line-height: 1.6; }
+  .empty-state .icon { font-size: 2rem; margin-bottom: 0.5rem; opacity: 0.4; }
+
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; grid-template-rows: auto 400px auto; }
+    .panel { border-right: none; border-bottom: 1px solid var(--border); max-height: 300px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#0a0e1a" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.93 4.93l2.12 2.12M16.95 16.95l2.12 2.12M4.93 19.07l2.12-2.12M16.95 7.05l2.12-2.12"/></svg>
+      </div>
+      <div>
+        <h1>RouteIQ</h1>
+        <span>Dijkstra's Algorithm Visualizer</span>
+      </div>
+    </div>
+    <div class="header-badge">v1.0 / GRAPH ENGINE</div>
+  </header>
+
+  <div class="main">
+    <!-- Left panel: Config -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Configuration</div>
+        <div class="panel-subtitle">Nodes &amp; Edges</div>
+      </div>
+      <div class="panel-body">
+
+        <div class="form-group">
+          <label>PRESET GRAPHS</label>
+          <select id="preset" onchange="loadPreset()">
+            <option value="">— Select a preset —</option>
+            <option value="city">City Road Network (7 nodes)</option>
+            <option value="delivery">Delivery Network (6 nodes)</option>
+            <option value="campus">Campus Map (5 nodes)</option>
+          </select>
+        </div>
+
+        <div style="height:1px;background:var(--border);margin:1rem 0"></div>
+
+        <div class="form-group">
+          <label>ADD NODE</label>
+          <div class="form-row">
+            <input type="text" id="newNodeName" placeholder="Node name" maxlength="10">
+            <button class="btn success" onclick="addNode()">+ Add</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:0.5rem;font-size:0.72rem;color:var(--muted);font-family:'Space Mono',monospace;letter-spacing:0.05em">NODES</div>
+        <div id="nodeList"></div>
+
+        <div style="height:1px;background:var(--border);margin:1rem 0"></div>
+
+        <div class="form-group">
+          <label>ADD EDGE</label>
+          <div class="form-row">
+            <select id="edgeFrom"></select>
+            <select id="edgeTo"></select>
+          </div>
+          <div class="form-row" style="margin-top:8px">
+            <input type="number" id="edgeWeight" placeholder="Weight (km)" min="1" value="5">
+            <button class="btn success" onclick="addEdge()">+ Add</button>
+          </div>
+        </div>
+
+        <div style="margin-bottom:0.5rem;font-size:0.72rem;color:var(--muted);font-family:'Space Mono',monospace;letter-spacing:0.05em">EDGES</div>
+        <div id="edgeList"></div>
+      </div>
+    </div>
+
+    <!-- Center: Canvas -->
+    <div class="canvas-area">
+      <div class="canvas-wrap">
+        <svg id="graph">
+          <defs>
+            <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+              <path d="M0,0 L0,6 L8,3 z" fill="#1f3a55"/>
+            </marker>
+            <marker id="arrow-path" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+              <path d="M0,0 L0,6 L8,3 z" fill="#10b981"/>
+            </marker>
+          </defs>
+          <g id="edgeLayer"></g>
+          <g id="nodeLayer"></g>
+        </svg>
+      </div>
+      <div class="controls-bar">
+        <div class="mode-label">SOURCE:</div>
+        <select id="srcSelect" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:5px 10px;color:var(--text);font-size:0.8rem;font-family:'Space Mono',monospace"></select>
+        <div class="mode-label">TARGET:</div>
+        <select id="tgtSelect" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:5px 10px;color:var(--text);font-size:0.8rem;font-family:'Space Mono',monospace"></select>
+        <div class="sep"></div>
+        <button class="btn success" onclick="runDijkstra()">▶ Run Dijkstra</button>
+        <button class="btn" onclick="stepDijkstra()" id="stepBtn">⏭ Step</button>
+        <button class="btn danger" onclick="resetViz()">↺ Reset</button>
+        <div class="sep"></div>
+        <button class="btn" onclick="autoLayout()">⊞ Auto Layout</button>
+      </div>
+    </div>
+
+    <!-- Right panel: Results -->
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-title">Analysis</div>
+        <div class="panel-subtitle">Shortest Path Result</div>
+      </div>
+      <div class="panel-body" id="resultsPanel">
+        <div class="empty-state">
+          <div class="icon">◎</div>
+          <div>Select source &amp; target nodes,<br>then click <strong>Run Dijkstra</strong></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════
+// DATA MODEL
+// ═══════════════════════════════════════════
+let nodes = [];
+let edges = [];
+let positions = {};
+let pathResult = null;
+let stepState = null;
+
+const COLORS = ['#00d4ff','#10b981','#7c3aed','#f59e0b','#ef4444','#ec4899','#06b6d4','#84cc16','#f97316'];
+
+// ═══════════════════════════════════════════
+// PRESETS
+// ═══════════════════════════════════════════
+const PRESETS = {
+  city: {
+    nodes: ['A (Home)','B (School)','C (Mall)','D (Park)','E (Hospital)','F (Station)','G (Office)'],
+    edges: [
+      ['A (Home)','B (School)',4],['A (Home)','C (Mall)',2],['B (School)','C (Mall)',5],
+      ['B (School)','D (Park)',10],['C (Mall)','E (Hospital)',3],['C (Mall)','F (Station)',8],
+      ['D (Park)','E (Hospital)',7],['E (Hospital)','G (Office)',2],['F (Station)','G (Office)',6],
+      ['D (Park)','G (Office)',9]
+    ],
+    src: 'A (Home)', tgt: 'G (Office)'
+  },
+  delivery: {
+    nodes: ['Warehouse','Hub A','Hub B','Shop 1','Shop 2','Shop 3'],
+    edges: [
+      ['Warehouse','Hub A',5],['Warehouse','Hub B',9],['Hub A','Hub B',3],
+      ['Hub A','Shop 1',8],['Hub A','Shop 2',4],['Hub B','Shop 2',7],
+      ['Hub B','Shop 3',2],['Shop 1','Shop 3',6],['Shop 2','Shop 3',5]
+    ],
+    src: 'Warehouse', tgt: 'Shop 3'
+  },
+  campus: {
+    nodes: ['Gate','Library','Lab','Cafeteria','Dorm'],
+    edges: [
+      ['Gate','Library',3],['Gate','Lab',7],['Library','Lab',2],
+      ['Library','Cafeteria',5],['Lab','Dorm',4],['Cafeteria','Dorm',1],['Gate','Cafeteria',8]
+    ],
+    src: 'Gate', tgt: 'Dorm'
+  }
+};
+
+function loadPreset() {
+  const key = document.getElementById('preset').value;
+  if (!key) return;
+  const p = PRESETS[key];
+  nodes = [...p.nodes];
+  edges = p.edges.map(([a,b,w]) => ({from:a,to:b,weight:w}));
+  pathResult = null; stepState = null;
+  autoLayout();
+  updateSelects();
+  renderGraph();
+  document.getElementById('srcSelect').value = p.src;
+  document.getElementById('tgtSelect').value = p.tgt;
+  document.getElementById('resultsPanel').innerHTML = `<div class="empty-state"><div class="icon">▶</div><div>Graph loaded!<br>Click <strong>Run Dijkstra</strong> to find the shortest path.</div></div>`;
+  showToast('Preset loaded: ' + key);
+}
+
+// ═══════════════════════════════════════════
+// NODE / EDGE MANAGEMENT
+// ═══════════════════════════════════════════
+function addNode() {
+  const name = document.getElementById('newNodeName').value.trim();
+  if (!name) return showToast('Enter a node name');
+  if (nodes.includes(name)) return showToast('Node already exists');
+  nodes.push(name);
+  // Random position
+  const svg = document.getElementById('graph');
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 400;
+  positions[name] = { x: 80 + Math.random()*(W-160), y: 80 + Math.random()*(H-160) };
+  document.getElementById('newNodeName').value = '';
+  updateSelects(); renderGraph(); renderLists();
+}
+
+function removeNode(name) {
+  nodes = nodes.filter(n => n !== name);
+  edges = edges.filter(e => e.from !== name && e.to !== name);
+  delete positions[name];
+  pathResult = null; stepState = null;
+  updateSelects(); renderGraph(); renderLists();
+}
+
+function addEdge() {
+  const from = document.getElementById('edgeFrom').value;
+  const to = document.getElementById('edgeTo').value;
+  const weight = parseInt(document.getElementById('edgeWeight').value);
+  if (!from || !to) return showToast('Select nodes');
+  if (from === to) return showToast('Cannot connect node to itself');
+  if (isNaN(weight) || weight < 1) return showToast('Enter valid weight ≥ 1');
+  if (edges.find(e => (e.from===from&&e.to===to)||(e.from===to&&e.to===from)))
+    return showToast('Edge already exists');
+  edges.push({from, to, weight});
+  pathResult = null; stepState = null;
+  renderGraph(); renderLists();
+}
+
+function removeEdge(i) {
+  edges.splice(i, 1);
+  pathResult = null; stepState = null;
+  renderGraph(); renderLists();
+}
+
+// ═══════════════════════════════════════════
+// AUTO LAYOUT (force-like circle/grid)
+// ═══════════════════════════════════════════
+function autoLayout() {
+  const svg = document.getElementById('graph');
+  const W = svg.clientWidth || 700, H = svg.clientHeight || 500;
+  const cx = W/2, cy = H/2;
+  const r = Math.min(W,H)*0.36;
+  nodes.forEach((n,i) => {
+    const angle = (2*Math.PI*i/nodes.length) - Math.PI/2;
+    positions[n] = { x: cx + r*Math.cos(angle), y: cy + r*Math.sin(angle) };
+  });
+  renderGraph();
+}
+
+// ═══════════════════════════════════════════
+// DIJKSTRA'S ALGORITHM
+// ═══════════════════════════════════════════
+function buildAdjacency() {
+  const adj = {};
+  nodes.forEach(n => adj[n] = []);
+  edges.forEach(e => {
+    adj[e.from].push({node: e.to, weight: e.weight});
+    adj[e.to].push({node: e.from, weight: e.weight});
+  });
+  return adj;
+}
+
+function dijkstra(src, tgt) {
+  const adj = buildAdjacency();
+  const dist = {}, prev = {}, visited = new Set();
+  nodes.forEach(n => { dist[n] = Infinity; prev[n] = null; });
+  dist[src] = 0;
+  const pq = [{node: src, dist: 0}];
+  const log = [];
+
+  while (pq.length > 0) {
+    pq.sort((a,b) => a.dist - b.dist);
+    const {node: u} = pq.shift();
+    if (visited.has(u)) continue;
+    visited.add(u);
+    log.push({type:'visit', node:u, dist:dist[u], visited:new Set(visited), distSnapshot:{...dist}});
+    if (u === tgt) break;
+
+    for (const {node: v, weight: w} of adj[u]) {
+      if (visited.has(v)) continue;
+      const alt = dist[u] + w;
+      if (alt < dist[v]) {
+        dist[v] = alt;
+        prev[v] = u;
+        pq.push({node: v, dist: alt});
+        log.push({type:'relax', u, v, alt, dist:{...dist}});
+      }
+    }
+  }
+
+  // Reconstruct path
+  const path = [];
+  let cur = tgt;
+  while (cur !== null) { path.unshift(cur); cur = prev[cur]; }
+  const valid = path[0] === src;
+
+  return { dist, prev, visited, path: valid ? path : [], totalCost: valid ? dist[tgt] : Infinity, log };
+}
+
+function runDijkstra() {
+  const src = document.getElementById('srcSelect').value;
+  const tgt = document.getElementById('tgtSelect').value;
+  if (!src || !tgt) return showToast('Select source and target');
+  if (src === tgt) return showToast('Source and target must differ');
+  if (nodes.length < 2) return showToast('Add at least 2 nodes');
+
+  pathResult = dijkstra(src, tgt);
+  stepState = null;
+  renderGraph();
+  renderResults(src, tgt);
+}
+
+// Step-by-step
+function stepDijkstra() {
+  const src = document.getElementById('srcSelect').value;
+  const tgt = document.getElementById('tgtSelect').value;
+  if (!src || !tgt) return showToast('Select source and target');
+
+  if (!stepState) {
+    const result = dijkstra(src, tgt);
+    stepState = { result, step: 0 };
+    pathResult = null;
+    renderGraph();
+  }
+
+  const { result, step } = stepState;
+  if (step >= result.log.length) {
+    pathResult = result;
+    stepState = null;
+    renderGraph();
+    renderResults(src, tgt);
+    return;
+  }
+
+  const entry = result.log[step];
+  stepState.step++;
+
+  // Partial visualization
+  renderGraphPartial(entry, result.log.slice(0, stepState.step));
+  renderStepInfo(entry, src, tgt);
+}
+
+// ═══════════════════════════════════════════
+// RENDERING
+// ═══════════════════════════════════════════
+function renderGraph() {
+  const svg = document.getElementById('graph');
+  const eLayer = document.getElementById('edgeLayer');
+  const nLayer = document.getElementById('nodeLayer');
+  eLayer.innerHTML = ''; nLayer.innerHTML = '';
+
+  const src = document.getElementById('srcSelect')?.value;
+  const tgt = document.getElementById('tgtSelect')?.value;
+  const pathSet = new Set(pathResult?.path || []);
+  const pathEdges = new Set();
+  if (pathResult?.path) {
+    for (let i=0; i<pathResult.path.length-1; i++) {
+      pathEdges.add(pathResult.path[i]+'__'+pathResult.path[i+1]);
+      pathEdges.add(pathResult.path[i+1]+'__'+pathResult.path[i]);
+    }
+  }
+  const visited = pathResult?.visited || new Set();
+
+  // Edges
+  edges.forEach(e => {
+    const p1 = positions[e.from], p2 = positions[e.to];
+    if (!p1 || !p2) return;
+    const onPath = pathEdges.has(e.from+'__'+e.to);
+    const isVisited = visited.has(e.from) || visited.has(e.to);
+
+    const mx = (p1.x+p2.x)/2, my = (p1.y+p2.y)/2;
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',p1.x); line.setAttribute('y1',p1.y);
+    line.setAttribute('x2',p2.x); line.setAttribute('y2',p2.y);
+    line.setAttribute('class', 'graph-edge'+(onPath?' on-path':isVisited?' visited':''));
+    eLayer.appendChild(line);
+
+    // Weight label
+    const bg = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    bg.setAttribute('x',mx-12); bg.setAttribute('y',my-9);
+    bg.setAttribute('width',24); bg.setAttribute('height',16);
+    bg.setAttribute('rx',4); bg.setAttribute('fill','#0a0e1a');
+    eLayer.appendChild(bg);
+
+    const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+    txt.setAttribute('x',mx); txt.setAttribute('y',my);
+    txt.setAttribute('class','edge-label'+(onPath?' on-path':''));
+    txt.setAttribute('text-anchor','middle'); txt.setAttribute('dominant-baseline','middle');
+    txt.textContent = e.weight;
+    eLayer.appendChild(txt);
+  });
+
+  // Nodes
+  nodes.forEach((n,i) => {
+    const p = positions[n];
+    if (!p) return;
+    const isSrc = n === src, isTgt = n === tgt;
+    const onPath = pathSet.has(n);
+    const isVisited = visited.has(n) && !onPath;
+    const cls = onPath?'on-path':isSrc?'source':isTgt?'target':isVisited?'visited':'';
+
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.style.cursor = 'grab';
+
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx',p.x); circle.setAttribute('cy',p.y);
+    circle.setAttribute('r', 24);
+    circle.setAttribute('class','node-circle '+(cls));
+    g.appendChild(circle);
+
+    // Short label
+    const short = n.length > 6 ? n.substring(0,5)+'…' : n;
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x',p.x); lbl.setAttribute('y',p.y);
+    lbl.setAttribute('class','node-label'); lbl.textContent = short;
+    g.appendChild(lbl);
+
+    // Distance label
+    if (pathResult && pathResult.dist[n] !== undefined && pathResult.dist[n] < Infinity) {
+      const dl = document.createElementNS('http://www.w3.org/2000/svg','text');
+      dl.setAttribute('x',p.x); dl.setAttribute('y',p.y+34);
+      dl.setAttribute('class','node-dist'); dl.textContent = pathResult.dist[n];
+      g.appendChild(dl);
+    }
+
+    // Drag
+    makeDraggable(g, n);
+    nLayer.appendChild(g);
+  });
+}
+
+function makeDraggable(el, name) {
+  let dragging = false, ox, oy;
+  el.addEventListener('mousedown', e => {
+    dragging = true;
+    ox = e.clientX - positions[name].x;
+    oy = e.clientY - positions[name].y;
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const svg = document.getElementById('graph');
+    const rect = svg.getBoundingClientRect();
+    positions[name] = {
+      x: Math.max(30, Math.min(rect.width-30, e.clientX - rect.left)),
+      y: Math.max(30, Math.min(rect.height-30, e.clientY - rect.top))
+    };
+    renderGraph();
+  });
+  window.addEventListener('mouseup', () => { dragging = false; });
+}
+
+function renderGraphPartial(entry, logSoFar) {
+  // Just re-render with partial visited info
+  const visitedSoFar = entry.visited || new Set();
+  const src = document.getElementById('srcSelect')?.value;
+  const tgt = document.getElementById('tgtSelect')?.value;
+  const svg = document.getElementById('graph');
+  const eLayer = document.getElementById('edgeLayer');
+  const nLayer = document.getElementById('nodeLayer');
+  eLayer.innerHTML = ''; nLayer.innerHTML = '';
+
+  edges.forEach(e => {
+    const p1 = positions[e.from], p2 = positions[e.to];
+    if (!p1||!p2) return;
+    const isV = visitedSoFar.has(e.from) && visitedSoFar.has(e.to);
+    const mx=(p1.x+p2.x)/2, my=(p1.y+p2.y)/2;
+    const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+    line.setAttribute('x1',p1.x);line.setAttribute('y1',p1.y);
+    line.setAttribute('x2',p2.x);line.setAttribute('y2',p2.y);
+    line.setAttribute('class','graph-edge'+(isV?' visited':''));
+    eLayer.appendChild(line);
+    const bg = document.createElementNS('http://www.w3.org/2000/svg','rect');
+    bg.setAttribute('x',mx-12);bg.setAttribute('y',my-9);bg.setAttribute('width',24);bg.setAttribute('height',16);
+    bg.setAttribute('rx',4);bg.setAttribute('fill','#0a0e1a');
+    eLayer.appendChild(bg);
+    const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+    txt.setAttribute('x',mx);txt.setAttribute('y',my);
+    txt.setAttribute('class','edge-label');txt.setAttribute('text-anchor','middle');txt.setAttribute('dominant-baseline','middle');
+    txt.textContent=e.weight; eLayer.appendChild(txt);
+  });
+
+  const distNow = entry.distSnapshot || entry.dist || {};
+  nodes.forEach(n => {
+    const p = positions[n]; if (!p) return;
+    const isV = visitedSoFar.has(n);
+    const isCur = entry.node === n || entry.u === n || entry.v === n;
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circle.setAttribute('cx',p.x);circle.setAttribute('cy',p.y);circle.setAttribute('r',24);
+    let cls = 'node-circle';
+    if (n===src) cls+=' source';
+    else if (n===tgt) cls+=' target';
+    else if (isCur) cls+=' on-path';
+    else if (isV) cls+=' visited';
+    circle.setAttribute('class',cls);
+    g.appendChild(circle);
+    const short = n.length>6?n.substring(0,5)+'…':n;
+    const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+    lbl.setAttribute('x',p.x);lbl.setAttribute('y',p.y);
+    lbl.setAttribute('class','node-label');lbl.textContent=short;
+    g.appendChild(lbl);
+    if (distNow[n]!==undefined && distNow[n]<Infinity) {
+      const dl = document.createElementNS('http://www.w3.org/2000/svg','text');
+      dl.setAttribute('x',p.x);dl.setAttribute('y',p.y+34);
+      dl.setAttribute('class','node-dist');dl.textContent=distNow[n];
+      g.appendChild(dl);
+    }
+    makeDraggable(g,n);
+    nLayer.appendChild(g);
+  });
+}
+
+// ═══════════════════════════════════════════
+// RESULTS PANEL
+// ═══════════════════════════════════════════
+function renderResults(src, tgt) {
+  const r = pathResult;
+  const panel = document.getElementById('resultsPanel');
+  if (!r || r.path.length === 0) {
+    panel.innerHTML = `<div class="result-box"><div class="result-label">STATUS</div><div style="color:var(--danger);font-family:'Space Mono',monospace">NO PATH FOUND</div><div class="result-sub">No route from ${src} to ${tgt}</div></div>`;
+    return;
+  }
+
+  // Build step segments
+  const steps = r.path.map((n,i) => {
+    if (i===0) return {node:n,cost:0,edge:null};
+    const prev = r.path[i-1];
+    const e = edges.find(e=>(e.from===prev&&e.to===n)||(e.from===n&&e.to===prev));
+    return {node:n,cost:e?e.weight:0,edge:e};
+  });
+
+  // Distance table
+  const distRows = nodes.map(n => ({name:n,dist:r.dist[n],onPath:r.path.includes(n)}))
+    .sort((a,b)=>a.dist-b.dist);
+
+  panel.innerHTML = `
+    <div class="result-box highlight">
+      <div class="result-label">SHORTEST DISTANCE</div>
+      <div class="result-value">${r.totalCost} km</div>
+      <div class="result-sub">${r.path.length-1} hops from ${src} → ${tgt}</div>
+    </div>
+
+    <div class="result-box">
+      <div class="result-label">OPTIMAL PATH</div>
+      <div class="path-steps">
+        ${steps.map((s,i) => `
+          <div class="path-step">
+            <span class="step-node ${i===0?'start':i===steps.length-1?'end':''}">${s.node}</span>
+            ${i<steps.length-1?'<span class="step-arrow">→</span>':''}
+            ${s.cost?`<span class="step-cost">+${s.cost}</span>`:''}
+          </div>
+        `).join('')}
+      </div>
+    </div>
+
+    <div class="result-box">
+      <div class="result-label">ALL DISTANCES FROM ${src}</div>
+      <table class="dist-table">
+        <thead><tr><th>NODE</th><th>DIST</th><th>PATH?</th></tr></thead>
+        <tbody>
+          ${distRows.map(d=>`
+            <tr class="${d.onPath?'on-path':''}">
+              <td>${d.name}</td>
+              <td style="font-family:'Space Mono',monospace">${d.dist===Infinity?'∞':d.dist}</td>
+              <td>${d.onPath?'✓':''}</td>
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="result-box">
+      <div class="result-label">ALGORITHM STEPS</div>
+      <div style="margin-top:8px">
+        ${r.log.map((entry,i) => {
+          if (entry.type==='visit') return `<div class="algo-step done"><code>VISIT</code> ${entry.node} — dist=${entry.dist}</div>`;
+          if (entry.type==='relax') return `<div class="algo-step active"><code>RELAX</code> ${entry.u}→${entry.v} = ${entry.alt}</div>`;
+          return '';
+        }).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderStepInfo(entry, src, tgt) {
+  const panel = document.getElementById('resultsPanel');
+  const msg = entry.type==='visit'
+    ? `<code>VISIT</code> node <strong>${entry.node}</strong><br>Distance from ${src}: <span style="color:var(--accent)">${entry.dist}</span>`
+    : `<code>RELAX</code> edge <strong>${entry.u} → ${entry.v}</strong><br>New distance: <span style="color:var(--accent)">${entry.alt}</span>`;
+
+  panel.innerHTML = `
+    <div class="result-box highlight" style="border-color:var(--accent2)">
+      <div class="result-label">STEP ${stepState.step}</div>
+      <div style="font-size:0.85rem;line-height:1.6;font-family:'Space Mono',monospace;color:var(--text)">${msg}</div>
+    </div>
+    <div class="result-box">
+      <div class="result-label">CURRENT DISTANCES</div>
+      <table class="dist-table">
+        <thead><tr><th>NODE</th><th>DIST</th><th>VISITED?</th></tr></thead>
+        <tbody>
+          ${nodes.map(n=>{
+            const d = (entry.distSnapshot||entry.dist||{})[n];
+            const v = (entry.visited||new Set()).has(n);
+            return `<tr class="${v?'on-path':''}"><td>${n}</td><td style="font-family:'Space Mono',monospace">${d===undefined||d===Infinity?'∞':d}</td><td>${v?'✓':''}</td></tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>
+    <div style="text-align:center;margin-top:0.5rem">
+      <button class="btn" onclick="stepDijkstra()" style="width:100%">⏭ Next Step ↗</button>
+    </div>
+  `;
+}
+
+// ═══════════════════════════════════════════
+// LISTS
+// ═══════════════════════════════════════════
+function renderLists() {
+  const nList = document.getElementById('nodeList');
+  nList.innerHTML = nodes.length ? nodes.map((n,i) => `
+    <div class="node-item">
+      <div class="node-dot" style="background:${COLORS[i%COLORS.length]}"></div>
+      <span class="node-name">${n}</span>
+      <span class="node-del" onclick="removeNode('${n}')">✕</span>
+    </div>
+  `).join('') : '<div style="color:var(--muted);font-size:0.8rem;padding:4px 8px">No nodes yet</div>';
+
+  const eList = document.getElementById('edgeList');
+  eList.innerHTML = edges.length ? edges.map((e,i) => `
+    <div class="edge-item">
+      <span>${e.from} — ${e.to}</span>
+      <span class="edge-weight">${e.weight}km</span>
+      <span class="edge-del" onclick="removeEdge(${i})">✕</span>
+    </div>
+  `).join('') : '<div style="color:var(--muted);font-size:0.8rem;padding:4px 8px">No edges yet</div>';
+}
+
+function updateSelects() {
+  ['edgeFrom','edgeTo','srcSelect','tgtSelect'].forEach(id => {
+    const sel = document.getElementById(id);
+    const prev = sel.value;
+    sel.innerHTML = nodes.map(n=>`<option value="${n}">${n}</option>`).join('');
+    if (nodes.includes(prev)) sel.value = prev;
+  });
+  renderLists();
+}
+
+function resetViz() {
+  pathResult = null; stepState = null;
+  renderGraph();
+  document.getElementById('resultsPanel').innerHTML = `<div class="empty-state"><div class="icon">◎</div><div>Reset complete.<br>Click <strong>Run Dijkstra</strong> to analyze.</div></div>`;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+window.addEventListener('load', () => {
+  document.getElementById('preset').value = 'city';
+  loadPreset();
+});
+
+window.addEventListener('resize', () => { if (nodes.length) autoLayout(); });
+</script>
+</body>
+</html>
